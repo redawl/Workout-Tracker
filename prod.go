@@ -11,7 +11,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
-	"time"
+	"os"
 
 	"burchbytes.com/workout_tracker/api"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -109,6 +109,10 @@ func serveFrontend(response http.ResponseWriter, request *http.Request, path str
 		return
 	}
 	defer f.Close() //nolint:errcheck
+	info, err := os.Stat(path)
+	if err != nil {
+		http.Error(response, err.Error(), http.StatusInternalServerError)
+	}
 
-	http.ServeContent(response, request, path, time.Now(), f.(io.ReadSeeker))
+	http.ServeContent(response, request, path, info.ModTime(), f.(io.ReadSeeker))
 }

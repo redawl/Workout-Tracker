@@ -5,307 +5,239 @@ import {
     Divider,
     PanelMain,
     PanelMainBody,
-    DatePicker,
     Form,
     FormGroup,
     ActionGroup,
     Button,
     ButtonVariant,
-    NumberInput,
     Alert,
     Spinner,
-    EmptyState
+    EmptyState,
+    DatePicker,
+    ActionListItem,
+    ActionList,
+    DataList,
+    DataListItem,
+    DataListItemRow,
+    DataListItemCells,
+    DataListAction,
+    DataListCell
 } from '@patternfly/react-core';
 import { REP_STEP, SET_STEP, WEIGHT_STEP, WORKOUTS } from '../components/constants';
-import { useEffect, useRef, useState } from 'react';
 import { formatDate } from '../helpers/DateHelpers';
-import {
-    Thead,
-    Tr,
-    Th,
-    Table,
-    Tbody,
-    Td
-} from '@patternfly/react-table'
 
-import { addWorkout, Exercise, getExercises, getWorkoutByDate, updateWorkout } from '../workout-api-client';
+import { addWorkout, getExercises, getWorkoutByDate, updateWorkout, Workout } from '../workout-api-client';
 import { SearchAutocomplete } from '../components/SearchAutocomplete';
+import { FormProvider, get, useFieldArray, useForm, useFormState } from 'react-hook-form';
+import { FormValues } from '../types';
+import { useEffect, useState } from 'react';
+import { FormNumberInput } from '../components/FormNumberInput';
+
+
+const fetchWorkoutData = async (date: string): Promise<FormValues> => {
+    return Promise.all([
+        getExercises(),
+        getWorkoutByDate({ query: { date } }),
+    ]).then(async ([exercisesResult, workoutResult]) => {
+        const fallback: FormValues = {
+            date: date,
+            exercises: [],
+            exerciseReferences: [],
+            _exists: false,
+        }
+        if (exercisesResult.error || exercisesResult.data === undefined) {
+            console.error(exercisesResult.error);
+            return fallback;
+        }
+
+
+        if (workoutResult.response?.status === 200 && workoutResult.data?.date !== date) {
+            const error = `API response does not match current date. API Response (${workoutResult.data?.date}), Current date: ${date}`;
+            console.error(error);
+            return fallback;
+        }
+
+        if (workoutResult.error || !workoutResult.data) {
+            console.error(workoutResult.error);
+            return fallback;
+        }
+        return {
+            date: workoutResult.data.date,
+            exercises: workoutResult.data.exercises,
+            exerciseReferences: exercisesResult.data,
+            _exists: true,
+        }
+    })
+}
 
 export const Workouts = () => {
-    const [workoutDate, setWorkoutDate] = useState(formatDate(new Date()));
-    const [exercises, setExercises] = useState([] as Exercise[]);
-    const [loaded, setLoaded] = useState(false);
-    const [saveSuccess, setSaveSuccess] = useState(false);
-    const [saveFailureMessage, setSaveFailureMessage] = useState('');
-    const [unsavedChanges, setUnsavedChanges] = useState(false);
-    const [exerciseReferences, setExerciseReferences] = useState([] as Exercise[]);
+    const methods = useForm<FormValues>({ mode: 'onBlur', defaultValues: async () => fetchWorkoutData(formatDate(new Date())) });
+    const { control, clearErrors, getValues, handleSubmit, reset, setError } = methods;
+    const { errors, isDirty, isLoading: rhfIsLoading, isSubmitSuccessful } = useFormState({ control })
+    const { append, fields, remove } = useFieldArray({ control, name: "exercises" });
 
-    const workoutExists = useRef(false);
+    const [loading, setLoading] = useState(false);
+
+    const isLoading = loading || rhfIsLoading;
 
     useEffect(() => {
-        Promise.all([
-            getExercises(),
-            getWorkoutByDate({ query: { date: workoutDate } }),
-        ]).then(async (results) => {
-            const { data: exercises, error: exerciseError } = results[0];
+        const handler: EventListener = (e) => isDirty && e.preventDefault();
+        window.addEventListener('beforeunload', handler);
+        return () => window.removeEventListener('beforeunload', handler);
+    });
 
-            if (exerciseError || exercises === undefined) {
-                console.error(exerciseError);
-                throw exerciseError;
-            }
-            setExerciseReferences([...exercises]);
+    const handleAddExercise = () => append({
+        name: "",
+        lbs: 0,
+        sets: 0,
+        reps: 0
+    })
 
-            const { data: workout, error: workoutError, response } = results[1];
-
-            if (response?.status === 200 && workout?.date !== workoutDate) {
-                const error = `API response does not match current date. API Response (${workout?.date}), Current date: ${workoutDate}`;
-                console.error(error);
-                throw new Error(error);
-            }
-
-            if (workoutError || !workout) {
-                if (response?.status === 404) {
-                    workoutExists.current = false;
-                    setExercises([]);
-                } else {
-                    console.error(workoutError);
-                    throw workoutError;
-                }
-                return;
-            }
-            workoutExists.current = true;
-            setExercises(workout.exercises);
-            setUnsavedChanges(false);
-        })
-            .catch((err) => console.error(err))
-            .finally(() => setLoaded(true));
-    }, [workoutDate]);
-
-    const handleAddExercise = () => {
-        setExercises([...exercises,
-        {
-            name: "",
-            lbs: 0,
-            sets: 0,
-            reps: 0
+    const handleUpdateWorkout = async (submittedWorkout: FormValues) => {
+        setLoading(true);
+        const body: Workout = {
+            date: submittedWorkout.date,
+            exercises: submittedWorkout.exercises,
         }
-        ])
-        setUnsavedChanges(true);
-    }
-
-    const handleRemoveExercise = (exerciseIndex: number) => {
-        setExercises(exercises.filter((_: Exercise, index: number) => index !== exerciseIndex));
-    }
-
-    const handleUpdateName = (exerciseIndex: number, exerciseName: string) => {
-        setExercises(exercises.map(
-            (exercise: Exercise, index: number) => index === exerciseIndex ? { ...exercise, name: exerciseName } : exercise
-        ));
-        setUnsavedChanges(true);
-    }
-
-    const handleUpdateLbs = (exerciseIndex: number, lbs: number) => {
-        setExercises((prev) => prev.map(
-            (exercise, index) => index === exerciseIndex ? { ...exercise, lbs } : exercise
-        ));
-        setUnsavedChanges(true);
-    }
-
-    const handleUpdateSets = (exerciseIndex: number, sets: number) => {
-        setExercises(prev => prev.map(
-            (exercise, index) => index === exerciseIndex ? { ...exercise, sets } : exercise
-        ));
-        setUnsavedChanges(true);
-    }
-
-    const updateReps = (exerciseIndex: number, reps: number) => {
-        setExercises(prev => prev.map((exercise, index) => {
-            if (index === exerciseIndex) {
-                setUnsavedChanges(true);
-                return { ...exercise, reps };
-            }
-
-            return exercise;
-        }));
-    }
-
-    const handleUpdateWorkout = async () => {
-        setLoaded(false);
-        if (workoutExists.current) {
-            const { response } = await updateWorkout({
-                body: {
-                    date: workoutDate,
-                    exercises
-                }
-            })
+        if (submittedWorkout._exists) {
+            const { response } = await updateWorkout({ body })
             if (response?.status !== 200) {
-                setSaveSuccess(false);
-                setSaveFailureMessage(`Save response returned ${response?.status}`);
-                setLoaded(true);
-                return;
+                setError("root.server", { type: String(response?.status), message: `Save response returned ${response?.status}` });
             }
-            setSaveSuccess(true);
-            setUnsavedChanges(false);
-            workoutExists.current = true;
-            setLoaded(true);
         } else {
-            const { error } = await addWorkout({
-                body: {
-                    date: workoutDate,
-                    exercises
-                }
-            })
+            const { error, response } = await addWorkout({ body })
             if (error) {
-                setSaveFailureMessage(error.toString());
-                setLoaded(true);
-                return;
+                setError("root.server", { type: String(response?.status), message: error.toString() });
             }
-            setSaveSuccess(true);
-            setUnsavedChanges(false);
-            workoutExists.current = true;
-            setLoaded(true);
         }
-    }
-
-    const updateExercise = (exercise: Exercise, index: number) => {
-        setExercises(exercises.map((currExercise: Exercise, exerciseIndex: number) => {
-            if (exerciseIndex === index) {
-                return { ...exercise };
-            }
-            return currExercise;
-        }));
+        const updatedFormData = await fetchWorkoutData(submittedWorkout.date);
+        reset(updatedFormData);
+        setLoading(false);
     }
 
     return (
-        <Panel>
-            <PanelHeader>
-                <Title headingLevel='h2'>{WORKOUTS}</Title>
-            </PanelHeader>
-            <Divider />
-            <PanelMain>
-                <PanelMainBody>
-                    {loaded ? (<Form>
-                        {
-                            unsavedChanges && (
-                                <FormGroup>
-                                    <Alert title="There are unsaved changes. Click 'Save Workout' to save." variant='warning' />
-                                </FormGroup>
-                            )
-                        }
-                        {
-                            saveSuccess &&
-                            <FormGroup>
-                                <Alert
-                                    title="Workout Saved"
-                                    variant="success"
-                                    timeout={10000}
-                                    onTimeout={() => setSaveSuccess(false)}
+        <FormProvider {...methods}>
+            <Panel>
+                <PanelHeader>
+                    <Title headingLevel='h2'>{WORKOUTS}</Title>
+                </PanelHeader>
+                <Divider />
+                <PanelMain>
+                    <PanelMainBody>
+                        {!isLoading ? (<Form>
+                            <FormGroup label="Workout Date">
+                                <DatePicker
+                                    value={getValues("date")}
+                                    onChange={async (_, value) => {
+                                        if (value !== getValues("date")) {
+                                            setLoading(true);
+                                            const newFormData = await fetchWorkoutData(value);
+                                            reset(newFormData);
+                                            setLoading(false);
+                                        }
+                                    }}
                                 />
                             </FormGroup>
-                        }
-                        <FormGroup label="Workout Date">
-                            <DatePicker
-                                onChange={(_event, str) => {
-                                    setLoaded(false);
-                                    setWorkoutDate(str);
-                                }}
-                                value={workoutDate}
-                            />
-                        </FormGroup>
-                        <FormGroup label="Exercises">
-                            <Table>
-                                <Thead>
-                                    <Tr>
-                                        <Th>Name</Th>
-                                        <Th>Lbs</Th>
-                                        <Th>Reps</Th>
-                                        <Th>Sets</Th>
-                                        <Th>Action</Th>
-                                    </Tr>
-                                </Thead>
-                                <Tbody>
+                            <FormGroup label="Exercises">
+                                <DataList aria-label="Exercises">
+                                    {fields.map((field, index) => (
+                                        <DataListItem key={field.id}>
+                                            <DataListItemRow>
+                                                <DataListItemCells
+                                                    dataListCells={[
+                                                        <DataListCell>
+                                                            <SearchAutocomplete
+                                                                exercises={getValues("exerciseReferences")}
+                                                                index={index}
+                                                            />
+                                                        </DataListCell>,
+                                                        <DataListCell>
+                                                            <FormNumberInput label="Lbs" name={`exercises.${index}.lbs`} stepSize={WEIGHT_STEP} />
+                                                        </DataListCell>,
+                                                        <DataListCell>
+                                                            <FormNumberInput label="Reps" name={`exercises.${index}.reps`} stepSize={REP_STEP} />
+                                                        </DataListCell>,
+                                                        <DataListCell>
+                                                            <FormNumberInput label="Sets" name={`exercises.${index}.sets`} stepSize={SET_STEP} />
+                                                        </DataListCell>,
+                                                    ]}
+                                                />
+                                                <DataListAction aria-label='Action'>
+                                                    <FormGroup label="Action">
+                                                        <Button
+                                                            variant={ButtonVariant.danger}
+                                                            onClick={() => remove(index)}
+                                                        >
+                                                            Delete
+                                                        </Button>
+                                                    </FormGroup>
+                                                </DataListAction>
+                                            </DataListItemRow>
+                                        </DataListItem>
+                                    ))}
+                                    <DataListItem>
+                                        <DataListItemRow>
+                                            <DataListAction>
+                                                <Button variant={ButtonVariant.primary} onClick={handleAddExercise}>
+                                                    Add
+                                                </Button>
+                                            </DataListAction>
+                                        </DataListItemRow>
+                                    </DataListItem>
+                                </DataList>
+                            </FormGroup>
+                            {
+                                get(errors, "root.server") ?
+                                    <Alert
+                                        isInline
+                                        isExpandable
+                                        title="Workout failed to save"
+                                        variant='danger'
+                                        timeout={10000}
+                                        onTimeout={() => clearErrors("root.server")}
+                                    >
+                                        {get(errors, "root.server")}
+                                    </Alert> : null
+                            }
+                            <ActionGroup >
+                                <ActionList>
+                                    <ActionListItem>
+                                        <Button
+                                            variant={ButtonVariant.primary}
+                                            onClick={handleSubmit(handleUpdateWorkout)}
+                                        >
+                                            Save Workout
+                                        </Button>
+                                    </ActionListItem>
                                     {
-                                        exercises.map((exercise: Exercise, index: number) => (
-                                            <Tr key={index}>
-                                                <Td>
-                                                    <SearchAutocomplete
-                                                        exercises={exerciseReferences}
-                                                        index={index}
-                                                        startingValue={exercise.name}
-                                                        parentOnSelect={(exercise: Exercise, index: number) => updateExercise(exercise, index)}
-                                                        parentOnChange={(exerciseIndex: number, exerciseName: string) => handleUpdateName(exerciseIndex, exerciseName)}
-                                                    />
-                                                </Td>
-                                                <Td>
-                                                    <NumberInput
-                                                        value={exercise.lbs}
-                                                        onChange={(event) => handleUpdateLbs(index, +(event.target as HTMLInputElement).value)}
-                                                        onMinus={() => handleUpdateLbs(index, Math.max(exercise.lbs - WEIGHT_STEP, 0))}
-                                                        onPlus={() => handleUpdateLbs(index, exercise.lbs + WEIGHT_STEP)}
-                                                    />
-                                                </Td>
-                                                <Td>
-                                                    <NumberInput
-                                                        value={exercise.reps}
-                                                        onChange={(event) => updateReps(index, +(event.target as HTMLInputElement).value)}
-                                                        onMinus={() => updateReps(index, Math.max(exercise.reps - REP_STEP, 0))}
-                                                        onPlus={() => updateReps(index, exercise.reps + REP_STEP)}
-                                                    />
-                                                </Td>
-                                                <Td>
-                                                    <NumberInput
-                                                        value={exercise.sets}
-                                                        onChange={(event) => handleUpdateSets(index, +(event.target as HTMLInputElement).value)}
-                                                        onMinus={() => handleUpdateSets(index, exercise.sets - SET_STEP >= 0 ? exercise.sets - SET_STEP : 0)}
-                                                        onPlus={() => handleUpdateSets(index, exercise.sets + SET_STEP)}
-                                                    />
-                                                </Td>
-                                                <Td>
-                                                    <Button
-                                                        variant={ButtonVariant.danger}
-                                                        onClick={() => handleRemoveExercise(index)}
-                                                    >
-                                                        Delete
-                                                    </Button>
-                                                </Td>
-                                            </Tr>
-                                        ))
+                                        isDirty && (
+                                            <ActionListItem>
+                                                <Alert
+                                                    isInline
+                                                    title="There are unsaved changes. Click 'Save Workout' to save."
+                                                    variant='warning'
+                                                />
+                                            </ActionListItem>
+                                        )
                                     }
-                                    <Tr>
-                                        <Td colSpan={4}></Td>
-                                        <Td>
-                                            <Button variant={ButtonVariant.primary} onClick={() => handleAddExercise()}>
-                                                Add
-                                            </Button>
-                                        </Td>
-                                    </Tr>
-                                </Tbody>
-                            </Table>
-                        </FormGroup>
-                        {
-                            saveFailureMessage.length !== 0 &&
-                            <Alert
-                                isInline
-                                isExpandable
-                                title="Workout failed to save"
-                                variant='danger'
-                                timeout={10000}
-                                onTimeout={() => setSaveFailureMessage('')}
-                            >
-                                {saveFailureMessage}
-                            </Alert>
-                        }
-                        <ActionGroup>
-                            <Button
-                                variant={ButtonVariant.primary}
-                                onClick={() => handleUpdateWorkout()}
-                            >
-                                Save Workout
-                            </Button>
-                        </ActionGroup>
-                    </Form>) : <EmptyState titleText="Loading" headingLevel="h4" icon={Spinner} />}
-                </PanelMainBody>
-            </PanelMain>
-        </Panel>
+                                    {
+                                        isSubmitSuccessful &&
+                                        <ActionListItem>
+                                            <Alert
+                                                title="Workout Saved"
+                                                variant="success"
+                                                isInline
+                                            // timeout={10000}
+                                            // onTimeout={() => setSaveSuccess(false)}
+                                            />
+                                        </ActionListItem>
+                                    }
+                                </ActionList>
+                            </ActionGroup>
+                        </Form>) : <EmptyState titleText="Loading" headingLevel="h4" icon={Spinner} />}
+                    </PanelMainBody>
+                </PanelMain>
+            </Panel >
+        </FormProvider >
     )
 }

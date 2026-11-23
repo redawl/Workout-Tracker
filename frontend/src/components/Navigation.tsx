@@ -19,6 +19,7 @@ import {
     ToggleGroup,
     ToggleGroupItem,
     ToolbarGroup,
+    NavList,
 } from '@patternfly/react-core';
 import { GithubIcon, SunIcon, MoonIcon } from '@patternfly/react-icons';
 import { WORKOUTS, EXERCISES, REPORTS, DARK, LIGHT, DOCUMENTATION } from './constants';
@@ -120,14 +121,12 @@ export const Navigation = () => {
                         onSidebarToggle={onSidebarToggle}
                     />
                 </MastheadToggle>
-                <MastheadBrand>
-                    <MastheadLogo href="/" target="_blank">
-                        <svg viewBox="0 0 679 158">
-                            <title>Workout Tracker</title>
-                            <image href='/icon.png' height='100%' />
-                        </svg>
-                    </MastheadLogo>
-                </MastheadBrand>
+                <MastheadLogo href="/" target="_blank">
+                    <svg viewBox="0 0 679 158">
+                        <title>Workout Tracker</title>
+                        <image href='/icon.png' height='100%' />
+                    </svg>
+                </MastheadLogo>
             </MastheadMain>
             <MastheadContent>{headerToolbar}</MastheadContent>
         </Masthead>
@@ -137,36 +136,38 @@ export const Navigation = () => {
         <PageSidebar isSidebarOpen={isSidebarOpen}>
             <PageSidebarBody>
                 <Nav
-                    onSelect={(_, result) => setCurrentPage(result.itemId)}
+                    onSelect={(_, { itemId }) => setCurrentPage(itemId)}
                 >
-                    <NavItem
-                        preventDefault
-                        itemId={WORKOUTS}
-                        isActive={currentPage === WORKOUTS}
-                    >
-                        {WORKOUTS}
-                    </NavItem>
-                    <NavItem
-                        preventDefault
-                        itemId={EXERCISES}
-                        isActive={currentPage === EXERCISES}
-                    >
-                        {EXERCISES}
-                    </NavItem>
-                    <NavItem
-                        preventDefault
-                        itemId={REPORTS}
-                        isActive={currentPage === REPORTS}
-                    >
-                        {REPORTS}
-                    </NavItem>
-                    <NavItem
-                        preventDefault
-                        itemId={DOCUMENTATION}
-                        isActive={currentPage === DOCUMENTATION}
-                    >
-                        {DOCUMENTATION}
-                    </NavItem>
+                    <NavList>
+                        <NavItem
+                            preventDefault
+                            itemId={WORKOUTS}
+                            isActive={currentPage === WORKOUTS}
+                        >
+                            {WORKOUTS}
+                        </NavItem>
+                        <NavItem
+                            preventDefault
+                            itemId={EXERCISES}
+                            isActive={currentPage === EXERCISES}
+                        >
+                            {EXERCISES}
+                        </NavItem>
+                        <NavItem
+                            preventDefault
+                            itemId={REPORTS}
+                            isActive={currentPage === REPORTS}
+                        >
+                            {REPORTS}
+                        </NavItem>
+                        <NavItem
+                            preventDefault
+                            itemId={DOCUMENTATION}
+                            isActive={currentPage === DOCUMENTATION}
+                        >
+                            {DOCUMENTATION}
+                        </NavItem>
+                    </NavList>
                 </Nav>
             </PageSidebarBody>
         </PageSidebar>

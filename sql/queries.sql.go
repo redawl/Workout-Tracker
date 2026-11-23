@@ -72,14 +72,15 @@ func (q *Queries) AddWorkout(ctx context.Context, arg AddWorkoutParams) (Workout
 }
 
 const getExercises = `-- name: GetExercises :many
-SELECT name, lbs, reps, sets FROM EXERCISE 
-JOIN WORKOUT ON exercise.workout_id = workout.id
-WHERE exercise.user_id = $1 AND (name, workout_date) in (
-    SELECT name, MAX(workout_date) from EXERCISE
-    JOIN WORKOUT ON exercise.workout_id = workout.id
-    WHERE exercise.user_id = $1
-    GROUP BY name
-)
+SELECT DISTINCT ON (e.name)
+    e.name,
+    e.lbs,
+    e.reps,
+    e.sets
+FROM EXERCISE e
+JOIN WORKOUT w ON e.workout_id = w.id
+WHERE e.user_id = $1
+ORDER BY e.name, w.workout_date DESC
 `
 
 type GetExercisesRow struct {
@@ -115,7 +116,10 @@ func (q *Queries) GetExercises(ctx context.Context, userID pgtype.Text) ([]GetEx
 }
 
 const getExercisesByDate = `-- name: GetExercisesByDate :many
-SELECT w.workout_date, e.name, e.lbs, e.reps, e.sets FROM EXERCISE e LEFT JOIN workout w on w.id = e.workout_id WHERE w.user_id = $1 AND w.workout_date = $2
+SELECT w.workout_date, e.name, e.lbs, e.reps, e.sets 
+FROM EXERCISE e 
+LEFT JOIN workout w ON w.id = e.workout_id 
+WHERE w.user_id = $1 AND w.workout_date = $2
 `
 
 type GetExercisesByDateParams struct {

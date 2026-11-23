@@ -19,14 +19,15 @@ DELETE FROM WORKOUT WHERE user_id = $1 AND workout_date = $2;
 
 
 -- name: GetExercises :many
-SELECT name, lbs, reps, sets FROM EXERCISE 
-JOIN WORKOUT ON exercise.workout_id = workout.id
-WHERE exercise.user_id = $1 AND (name, workout_date) in (
-    SELECT name, MAX(workout_date) from EXERCISE
-    JOIN WORKOUT ON exercise.workout_id = workout.id
-    WHERE exercise.user_id = $1
-    GROUP BY name
-);
+SELECT DISTINCT ON (e.name)
+    e.name,
+    e.lbs,
+    e.reps,
+    e.sets
+FROM EXERCISE e
+JOIN WORKOUT w ON e.workout_id = w.id
+WHERE e.user_id = $1
+ORDER BY e.name, w.workout_date DESC;
 
 -- name: GetExercisesForWorkout :many
 SELECT * FROM EXERCISE WHERE user_id = $1 AND workout_id = $2;

@@ -1,17 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Menu, MenuContent, MenuItem, MenuList, Popper, SearchInput } from '@patternfly/react-core';
+import { FormGroup, FormHelperText, HelperText, HelperTextItem, Menu, MenuContent, MenuItem, MenuList, Popper, SearchInput } from '@patternfly/react-core';
 
 import { Exercise } from '../workout-api-client/types.gen.js';
+import { Controller, get, useFormContext, useFormState } from 'react-hook-form';
+import { FormValues } from '../types.js';
 
-export const SearchAutocomplete = ({ exercises, index, startingValue, parentOnSelect, parentOnChange }:
+export const SearchAutocomplete = ({ exercises, index }:
     {
         exercises: Exercise[],
         index: number,
-        startingValue: string,
-        parentOnSelect: (exercise: Exercise, index: number) => void,
-        parentOnChange: (exerciseIndex: number, exerciseName: string) => void
     }) => {
-    const [value, setValue] = useState('');
+    const name = `exercises.${index}.name`;
+    const { register, setValue, subscribe } = useFormContext<FormValues>();
+    const { errors } = useFormState({ name });
     const [hint, setHint] = useState('');
     const [autocompleteOptions, setAutocompleteOptions] = useState([] as React.ReactElement[]);
 
@@ -19,12 +20,8 @@ export const SearchAutocomplete = ({ exercises, index, startingValue, parentOnSe
 
     const searchInputRef = useRef<HTMLInputElement>(null);
     const autocompleteRef = useRef<HTMLInputElement>(null);
-
-    if (value !== startingValue) {
-        setValue(startingValue);
-    }
-
-    useEffect(() => {
+    const callback = ({ values }: { values: FormValues }) => {
+        const value: string = get(values, name);
         if (
             value !== '' &&
             searchInputRef?.current?.contains(document.activeElement)
@@ -34,13 +31,14 @@ export const SearchAutocomplete = ({ exercises, index, startingValue, parentOnSe
             // When the value of the search input changes, build a list of no more than 10 autocomplete options.
             // Options which start with the search input value are listed first, followed by options which contain
             // the search input value.
-            let options = exercises
+            const startOptions = exercises
                 .filter((option) => option.name.toLowerCase().startsWith(value.toLowerCase()))
                 .map((option, index) => (
                     <MenuItem itemId={option.name} key={index}>
                         {option.name}
                     </MenuItem>
                 ));
+            let options = [...startOptions];
             if (options.length > 10) {
                 options = options.slice(0, 10);
             } else {
@@ -60,31 +58,32 @@ export const SearchAutocomplete = ({ exercises, index, startingValue, parentOnSe
             }
 
             // The hint is set whenever there is only one autocomplete option left.
-            setHint(options.length === 1 ? options[0].props.itemId : '');
+            setHint(startOptions.length === 1 ? startOptions[0].props.itemId : '');
             // The menu is hidden if there are no options
             setIsAutocompleteOpen(options.length > 0);
             setAutocompleteOptions(options);
         } else {
             setIsAutocompleteOpen(false);
         }
-    }, [value, exercises]);
+    }
 
-    const onClear = () => {
-        setValue('');
-    };
+    useEffect(() => subscribe({
+        name: `exercises.${index}.name`,
+        callback,
+        formState: { values: true },
+    }))
 
-    const onChange = (_event: React.FormEvent<HTMLInputElement>, newValue: string) => {
-        setValue(newValue);
-        parentOnChange(index, newValue);
-    };
+    const onClear = () => setValue(name, '');
 
     // Whenever an autocomplete option is selected, set the search input value, close the menu, and put the browser
     // focus back on the search input
     const onSelect = (e: React.MouseEvent<Element, MouseEvent> | undefined, itemId: string | number | undefined) => {
         e?.stopPropagation();
-        setValue(itemId as string);
-        setIsAutocompleteOpen(false);
-        parentOnSelect(exercises.filter(exercise => exercise.name.toLowerCase() === (itemId as string).toLowerCase())[0], index);
+        const selectedExercise = exercises.find(exercise => exercise.name.toLowerCase() === (itemId as string).toLowerCase());
+        if (selectedExercise) {
+            setValue(`exercises.${index}`, selectedExercise);
+            setIsAutocompleteOpen(false);
+        }
     };
 
 
@@ -93,7 +92,7 @@ export const SearchAutocomplete = ({ exercises, index, startingValue, parentOnSe
             // If there is a hint while the browser focus is on the search input, tab or right arrow will 'accept' the hint value
             // and set it as the search input value
             if (hint && (event.key === 'Tab' || event.key === 'ArrowRight') && searchInputRef.current === event.target) {
-                setValue(hint);
+                setValue(name, hint);
                 setHint('');
                 setIsAutocompleteOpen(false);
                 if (event.key === 'ArrowRight') {
@@ -142,16 +141,37 @@ export const SearchAutocomplete = ({ exercises, index, startingValue, parentOnSe
             window.removeEventListener('keydown', handleMenuKeys);
             window.removeEventListener('click', handleClickOutside);
         };
-    }, [isAutocompleteOpen, hint]);
+    }, [name, setValue, isAutocompleteOpen, hint]);
 
     const searchInput = (
-        <SearchInput
-            value={value}
-            onChange={onChange}
-            onClear={onClear}
-            ref={searchInputRef}
-            hint={hint}
-            id="autocomplete-search"
+        <Controller
+            name={`exercises.${index}.name`}
+            rules={{
+                required: {
+                    value: true,
+                    message: "Name is required",
+                },
+            }}
+            render={({ field: { ref, ...rest } }) => (
+                <FormGroup label="Name" isRequired>
+                    <SearchInput
+                        {...rest}
+                        onClear={onClear}
+                        ref={(e) => {
+                            ref(e);
+                            searchInputRef.current = e;
+                        }}
+                        hint={hint}
+                        id="autocomplete-search"
+                    />
+                    {get(errors, `${name}.message`) ? (<FormHelperText>
+                        <HelperText id="search-required">
+                            <HelperTextItem variant="error">{get(errors, `${name}.message`)}</HelperTextItem>
+                        </HelperText>
+                    </FormHelperText>) : null}
+                </FormGroup>
+
+            )}
         />
     );
 

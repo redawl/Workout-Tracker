@@ -38,8 +38,8 @@ services:
       - "POSTGRES_PASS=${POSTGRES_PASS}"
       - "POSTGRES_USER=${POSTGRES_USER}"
       - "API_DOMAIN=${API_DOMAIN}"
-    ports:
-      - "127.0.0.1:8080:8080"
+    # ports:
+    #   - "127.0.0.1:8080:8080"
 networks:
   app_network:
     driver: bridge

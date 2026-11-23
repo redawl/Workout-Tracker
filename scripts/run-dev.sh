@@ -2,13 +2,12 @@
 
 set -e
 
-DIR=$(dirname "${0}")
+# Stop previous containers
+docker compose -f compose-dev.yaml down
 
 # Run migrations
 docker compose -f compose-dev.yaml up -d --wait postgres
-
 ./goose.sh up
 
-docker compose -f compose-dev.yaml down
-
+# Start the rest of the containers
 docker compose -f compose-dev.yaml up --build -d
