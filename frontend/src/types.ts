@@ -1,9 +1,6 @@
-import { Exercise } from "./workout-api-client";
+import { Exercise, Workout } from "./workout-api-client";
 
 export interface FormValues {
-  date: string;
-  exercises: Exercise[];
+  workouts: Workout[];
   exerciseReferences: Exercise[];
-  // Metadata
-  _exists: boolean;
 }

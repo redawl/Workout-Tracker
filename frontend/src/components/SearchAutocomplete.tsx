@@ -1,18 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FormGroup, FormHelperText, HelperText, HelperTextItem, Menu, MenuContent, MenuItem, MenuList, Popper, SearchInput } from '@patternfly/react-core';
+import { FormHelperText, HelperText, HelperTextItem, Menu, MenuContent, MenuItem, MenuList, Popper, SearchInput } from '@patternfly/react-core';
 
 import { Exercise } from '../workout-api-client/types.gen.js';
-import { Controller, get, useFormContext, useFormState } from 'react-hook-form';
+import { Controller, get, useFormContext } from 'react-hook-form';
 import { FormValues } from '../types.js';
 
-export const SearchAutocomplete = ({ exercises, index }:
+export const SearchAutocomplete = ({ exercises, index, exerciseIndex }:
     {
         exercises: Exercise[],
         index: number,
+        exerciseIndex: number,
     }) => {
-    const name = `exercises.${index}.name`;
-    const { register, setValue, subscribe } = useFormContext<FormValues>();
-    const { errors } = useFormState({ name });
+    const { setValue, subscribe } = useFormContext<FormValues>();
     const [hint, setHint] = useState('');
     const [autocompleteOptions, setAutocompleteOptions] = useState([] as React.ReactElement[]);
 
@@ -21,7 +20,7 @@ export const SearchAutocomplete = ({ exercises, index }:
     const searchInputRef = useRef<HTMLInputElement>(null);
     const autocompleteRef = useRef<HTMLInputElement>(null);
     const callback = ({ values }: { values: FormValues }) => {
-        const value: string = get(values, name);
+        const value: string = get(values, `workouts.${index}.exercises.${exerciseIndex}.name`);
         if (
             value !== '' &&
             searchInputRef?.current?.contains(document.activeElement)
@@ -49,8 +48,8 @@ export const SearchAutocomplete = ({ exercises, index }:
                             !option.name.toLowerCase().startsWith(value.toLowerCase())
                             && option.name.toLowerCase().includes(value.toLowerCase())
                         )
-                        .map((option, index) => (
-                            <MenuItem itemId={option.name} key={index}>
+                        .map((option) => (
+                            <MenuItem itemId={option.name} key={option.name}>
                                 {option.name}
                             </MenuItem>
                         ))
@@ -58,22 +57,26 @@ export const SearchAutocomplete = ({ exercises, index }:
             }
 
             // The hint is set whenever there is only one autocomplete option left.
-            setHint(startOptions.length === 1 ? startOptions[0].props.itemId : '');
+            setHint(options.length === 1 && value.startsWith(options[0].props.children[0]) ? options[0].props.itemId : '');
             // The menu is hidden if there are no options
             setIsAutocompleteOpen(options.length > 0);
             setAutocompleteOptions(options);
         } else {
+            setHint('');
             setIsAutocompleteOpen(false);
         }
     }
 
     useEffect(() => subscribe({
-        name: `exercises.${index}.name`,
+        name: `workouts.${index}.exercises.${exerciseIndex}.name`,
         callback,
         formState: { values: true },
     }))
 
-    const onClear = () => setValue(name, '');
+    const onClear = () => {
+        setHint('');
+        setValue(`workouts.${index}.exercises.${exerciseIndex}.name`, '', { shouldDirty: true });
+    };
 
     // Whenever an autocomplete option is selected, set the search input value, close the menu, and put the browser
     // focus back on the search input
@@ -81,7 +84,7 @@ export const SearchAutocomplete = ({ exercises, index }:
         e?.stopPropagation();
         const selectedExercise = exercises.find(exercise => exercise.name.toLowerCase() === (itemId as string).toLowerCase());
         if (selectedExercise) {
-            setValue(`exercises.${index}`, selectedExercise);
+            setValue(`workouts.${index}.exercises.${exerciseIndex}`, selectedExercise, { shouldDirty: true });
             setIsAutocompleteOpen(false);
         }
     };
@@ -92,7 +95,7 @@ export const SearchAutocomplete = ({ exercises, index }:
             // If there is a hint while the browser focus is on the search input, tab or right arrow will 'accept' the hint value
             // and set it as the search input value
             if (hint && (event.key === 'Tab' || event.key === 'ArrowRight') && searchInputRef.current === event.target) {
-                setValue(name, hint);
+                setValue(`workouts.${index}.exercises.${exerciseIndex}.name`, hint);
                 setHint('');
                 setIsAutocompleteOpen(false);
                 if (event.key === 'ArrowRight') {
@@ -141,19 +144,19 @@ export const SearchAutocomplete = ({ exercises, index }:
             window.removeEventListener('keydown', handleMenuKeys);
             window.removeEventListener('click', handleClickOutside);
         };
-    }, [name, setValue, isAutocompleteOpen, hint]);
+    }, [`workouts.${index}.exercises.${exerciseIndex}.name`, setValue, isAutocompleteOpen, hint]);
 
     const searchInput = (
         <Controller
-            name={`exercises.${index}.name`}
+            name={`workouts.${index}.exercises.${exerciseIndex}.name`}
             rules={{
                 required: {
                     value: true,
                     message: "Name is required",
                 },
             }}
-            render={({ field: { ref, ...rest } }) => (
-                <FormGroup label="Name" isRequired>
+            render={({ field: { ref, ...rest }, fieldState: { error } }) => (
+                <>
                     <SearchInput
                         {...rest}
                         onClear={onClear}
@@ -164,13 +167,14 @@ export const SearchAutocomplete = ({ exercises, index }:
                         hint={hint}
                         id="autocomplete-search"
                     />
-                    {get(errors, `${name}.message`) ? (<FormHelperText>
-                        <HelperText id="search-required">
-                            <HelperTextItem variant="error">{get(errors, `${name}.message`)}</HelperTextItem>
-                        </HelperText>
-                    </FormHelperText>) : null}
-                </FormGroup>
-
+                    {error?.message ? (
+                        <FormHelperText>
+                            <HelperText id="search-required">
+                                <HelperTextItem variant="error">{error?.message}</HelperTextItem>
+                            </HelperText>
+                        </FormHelperText>
+                    ) : null}
+                </>
             )}
         />
     );

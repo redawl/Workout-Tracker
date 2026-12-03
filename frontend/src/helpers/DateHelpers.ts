@@ -9,7 +9,6 @@ export const parseDate = (date: string) => {
   const parts = date.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   const result = new Date();
   if (parts?.length !== 4) {
-    console.error("Invalid date", date);
     return new Date(date);
   }
   result.setFullYear(Number(parts[1]));

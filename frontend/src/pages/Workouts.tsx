@@ -10,10 +10,8 @@ import {
     ActionGroup,
     Button,
     ButtonVariant,
-    Alert,
     Spinner,
     EmptyState,
-    DatePicker,
     ActionListItem,
     ActionList,
     DataList,
@@ -21,223 +19,204 @@ import {
     DataListItemRow,
     DataListItemCells,
     DataListAction,
-    DataListCell
+    DataListCell,
+    Alert,
+    DataListToggle,
+    DataListContent,
 } from '@patternfly/react-core';
-import { REP_STEP, SET_STEP, WEIGHT_STEP, WORKOUTS } from '../components/constants';
+
+import { addWorkout, getAllWorkouts, getExercises, updateWorkout, Workout } from '../workout-api-client';
+import { useState } from 'react';
+import { EditWorkoutForm } from '../components/EditWorkoutForm';
 import { formatDate } from '../helpers/DateHelpers';
-
-import { addWorkout, getExercises, getWorkoutByDate, updateWorkout, Workout } from '../workout-api-client';
-import { SearchAutocomplete } from '../components/SearchAutocomplete';
-import { FormProvider, get, useFieldArray, useForm, useFormState } from 'react-hook-form';
+import { FormProvider, useFieldArray, useForm, useFormState } from 'react-hook-form';
 import { FormValues } from '../types';
-import { useEffect, useState } from 'react';
-import { FormNumberInput } from '../components/FormNumberInput';
+import { WORKOUTS } from '../components/constants';
 
-
-const fetchWorkoutData = async (date: string): Promise<FormValues> => {
-    return Promise.all([
+const fetchWorkoutData = async (): Promise<FormValues> => {
+    return await Promise.allSettled([
+        getAllWorkouts(),
         getExercises(),
-        getWorkoutByDate({ query: { date } }),
-    ]).then(async ([exercisesResult, workoutResult]) => {
-        const fallback: FormValues = {
-            date: date,
-            exercises: [],
-            exerciseReferences: [],
-            _exists: false,
+    ]).then((values) => {
+        if (values[0].status !== "fulfilled" || values[1].status !== "fulfilled") {
+            console.error("Status was not fulfilled");
+            return {
+                workouts: [],
+                exerciseReferences: [],
+            };
         }
-        if (exercisesResult.error || exercisesResult.data === undefined) {
-            console.error(exercisesResult.error);
-            return fallback;
+        const { data: data1, error: error1 } = values[0].value;
+        if (error1 || !data1) {
+            console.error(error1);
+            return {
+                workouts: [],
+                exerciseReferences: [],
+            };
+        }
+        const { data: data2, error: error2 } = values[1].value;
+
+        if (error2 || !data2) {
+            console.error(error2);
+            return {
+                workouts: data1,
+                exerciseReferences: [],
+            };
         }
 
-
-        if (workoutResult.response?.status === 200 && workoutResult.data?.date !== date) {
-            const error = `API response does not match current date. API Response (${workoutResult.data?.date}), Current date: ${date}`;
-            console.error(error);
-            return fallback;
-        }
-
-        if (workoutResult.error || !workoutResult.data) {
-            console.error(workoutResult.error);
-            return fallback;
-        }
         return {
-            date: workoutResult.data.date,
-            exercises: workoutResult.data.exercises,
-            exerciseReferences: exercisesResult.data,
-            _exists: true,
-        }
-    })
+            workouts: data1,
+            exerciseReferences: data2,
+        };
+    });
 }
 
 export const Workouts = () => {
-    const methods = useForm<FormValues>({ mode: 'onBlur', defaultValues: async () => fetchWorkoutData(formatDate(new Date())) });
-    const { control, clearErrors, getValues, handleSubmit, reset, setError } = methods;
-    const { errors, isDirty, isLoading: rhfIsLoading, isSubmitSuccessful } = useFormState({ control })
-    const { append, fields, remove } = useFieldArray({ control, name: "exercises" });
+    const methods = useForm<FormValues>({ mode: 'onBlur', defaultValues: fetchWorkoutData });
+    const { control, getValues, reset } = methods;
+    const { isLoading, isSubmitSuccessful } = useFormState({ control });
 
-    const [loading, setLoading] = useState(false);
+    const today = formatDate(new Date());
 
-    const isLoading = loading || rhfIsLoading;
+    const { fields, append } = useFieldArray({ control, name: "workouts" });
 
-    useEffect(() => {
-        const handler: EventListener = (e) => isDirty && e.preventDefault();
-        window.addEventListener('beforeunload', handler);
-        return () => window.removeEventListener('beforeunload', handler);
-    });
+    const [title, setTitle] = useState("");
+    const [isEditOpen, setIsEditOpen] = useState(false);
+    const [isAdd, setIsAdd] = useState(false);
+    const [workoutIndex, setWorkoutIndex] = useState(-1);
+    const [toggle, setToggle] = useState('');
 
-    const handleAddExercise = () => append({
-        name: "",
-        lbs: 0,
-        sets: 0,
-        reps: 0
-    })
-
-    const handleUpdateWorkout = async (submittedWorkout: FormValues) => {
-        setLoading(true);
-        const body: Workout = {
-            date: submittedWorkout.date,
-            exercises: submittedWorkout.exercises,
+    const openEditForm = (isAdd: boolean, index: number) => {
+        setTitle(isAdd ? "Add Workout" : "Edit Workout");
+        if (isAdd) {
+            append({
+                date: today,
+                exercises: [],
+            });
         }
-        if (submittedWorkout._exists) {
-            const { response } = await updateWorkout({ body })
-            if (response?.status !== 200) {
-                setError("root.server", { type: String(response?.status), message: `Save response returned ${response?.status}` });
+        setIsAdd(isAdd);
+        setIsEditOpen(true);
+        setWorkoutIndex(index);
+    };
+
+    const onSave = async ({ workouts }: FormValues) => {
+        const { date, exercises } = workouts[workoutIndex];
+        if (isAdd) {
+            const { error } = await addWorkout({
+                body: { date, exercises },
+            });
+
+            if (error) {
+                throw new Error(String(error));
             }
         } else {
-            const { error, response } = await addWorkout({ body })
+            const { error } = await updateWorkout({
+                body: { date, exercises },
+            });
+
             if (error) {
-                setError("root.server", { type: String(response?.status), message: error.toString() });
+                throw new Error(String(error));
             }
         }
-        const updatedFormData = await fetchWorkoutData(submittedWorkout.date);
-        reset(updatedFormData);
-        setLoading(false);
-    }
+        setIsEditOpen(false);
+    };
+
+    const onCancel = () => {
+        reset();
+        setIsEditOpen(false);
+    };
 
     return (
-        <FormProvider {...methods}>
-            <Panel>
-                <PanelHeader>
-                    <Title headingLevel='h2'>{WORKOUTS}</Title>
-                </PanelHeader>
-                <Divider />
-                <PanelMain>
-                    <PanelMainBody>
-                        {!isLoading ? (<Form>
-                            <FormGroup label="Workout Date">
-                                <DatePicker
-                                    value={getValues("date")}
-                                    onChange={async (_, value) => {
-                                        if (value !== getValues("date")) {
-                                            setLoading(true);
-                                            const newFormData = await fetchWorkoutData(value);
-                                            reset(newFormData);
-                                            setLoading(false);
-                                        }
-                                    }}
-                                />
-                            </FormGroup>
-                            <FormGroup label="Exercises">
-                                <DataList aria-label="Exercises">
-                                    {fields.map((field, index) => (
-                                        <DataListItem key={field.id}>
-                                            <DataListItemRow>
-                                                <DataListItemCells
-                                                    dataListCells={[
-                                                        <DataListCell>
-                                                            <SearchAutocomplete
-                                                                exercises={getValues("exerciseReferences")}
-                                                                index={index}
-                                                            />
-                                                        </DataListCell>,
-                                                        <DataListCell>
-                                                            <FormNumberInput label="Lbs" name={`exercises.${index}.lbs`} stepSize={WEIGHT_STEP} />
-                                                        </DataListCell>,
-                                                        <DataListCell>
-                                                            <FormNumberInput label="Reps" name={`exercises.${index}.reps`} stepSize={REP_STEP} />
-                                                        </DataListCell>,
-                                                        <DataListCell>
-                                                            <FormNumberInput label="Sets" name={`exercises.${index}.sets`} stepSize={SET_STEP} />
-                                                        </DataListCell>,
-                                                    ]}
-                                                />
-                                                <DataListAction aria-label='Action'>
-                                                    <FormGroup label="Action">
+        <Panel>
+            <PanelHeader>
+                <Title headingLevel='h2'>{WORKOUTS}</Title>
+            </PanelHeader>
+            <Divider />
+            <PanelMain>
+                <PanelMainBody>
+                    <FormProvider {...methods}>
+                        {isSubmitSuccessful && (
+                            <Alert
+                                style={{ marginBottom: '2em' }}
+                                variant="success"
+                                title="Workout has been saved"
+                            />
+                        )}
+                        <EditWorkoutForm
+                            title={title}
+                            key={getValues(`workouts.${workoutIndex}`)?.date}
+                            isOpen={isEditOpen}
+                            isAdd={isAdd}
+                            onSave={onSave}
+                            onCancel={onCancel}
+                            index={workoutIndex}
+                        />
+                        {!isLoading ? (
+                            <Form>
+                                <FormGroup label="Workouts">
+                                    {fields?.length > 0 ? <DataList aria-label="Workouts">
+                                        {fields.map((field, index) => (
+                                            <DataListItem key={field.id} isExpanded={toggle === `workouts.${index}`}>
+                                                <DataListItemRow>
+                                                    <DataListToggle
+                                                        onClick={() => setToggle(toggle !== `workouts.${index}` ? `workouts.${index}` : '')}
+                                                        id={`workouts.${index}`}
+                                                        isExpanded={toggle === `workouts.${index}`}
+                                                        aria-controls={`workouts.${index}.content`}
+                                                    />
+                                                    <DataListItemCells
+                                                        dataListCells={[
+                                                            <DataListCell key={field.date}>
+                                                                {field.date}
+                                                            </DataListCell>,
+                                                            ...field.exercises.map((exercise, index) => (
+                                                                <DataListCell key={field.date + index}>
+                                                                    {exercise.name}, {exercise.lbs}, {exercise.reps}, {exercise.sets}
+                                                                </DataListCell>
+                                                            )),
+                                                        ]}
+                                                    />
+                                                    <DataListAction id={`action-${index}`} aria-label='Action' aria-labelledby={`action-${index}-edit`}>
                                                         <Button
+                                                            id={`action-${index}-edit`}
                                                             variant={ButtonVariant.danger}
-                                                            onClick={() => remove(index)}
+                                                            onClick={() => openEditForm(false, index)}
                                                         >
-                                                            Delete
+                                                            Edit
                                                         </Button>
-                                                    </FormGroup>
-                                                </DataListAction>
-                                            </DataListItemRow>
-                                        </DataListItem>
-                                    ))}
-                                    <DataListItem>
-                                        <DataListItemRow>
-                                            <DataListAction>
-                                                <Button variant={ButtonVariant.primary} onClick={handleAddExercise}>
-                                                    Add
-                                                </Button>
-                                            </DataListAction>
-                                        </DataListItemRow>
-                                    </DataListItem>
-                                </DataList>
-                            </FormGroup>
-                            {
-                                get(errors, "root.server") ?
-                                    <Alert
-                                        isInline
-                                        isExpandable
-                                        title="Workout failed to save"
-                                        variant='danger'
-                                        timeout={10000}
-                                        onTimeout={() => clearErrors("root.server")}
-                                    >
-                                        {get(errors, "root.server")}
-                                    </Alert> : null
-                            }
-                            <ActionGroup >
-                                <ActionList>
-                                    <ActionListItem>
-                                        <Button
-                                            variant={ButtonVariant.primary}
-                                            onClick={handleSubmit(handleUpdateWorkout)}
-                                        >
-                                            Save Workout
-                                        </Button>
-                                    </ActionListItem>
-                                    {
-                                        isDirty && (
-                                            <ActionListItem>
-                                                <Alert
-                                                    isInline
-                                                    title="There are unsaved changes. Click 'Save Workout' to save."
-                                                    variant='warning'
-                                                />
-                                            </ActionListItem>
-                                        )
-                                    }
-                                    {
-                                        isSubmitSuccessful &&
+                                                    </DataListAction>
+                                                </DataListItemRow>
+                                                <DataListContent
+                                                    aria-label={`Workout details ${index + 1}`}
+                                                    id={`workouts.${index}.content`}
+                                                    isHidden={toggle !== `workouts.${index}`}
+                                                >
+                                                    {field.exercises.map((exercise, index) => (
+                                                        <p key={field.date + index}>
+                                                            {exercise.name}, {exercise.lbs}, {exercise.reps}, {exercise.sets}
+                                                        </p>
+                                                    ))}
+                                                </DataListContent>
+                                            </DataListItem>
+                                        ))}
+                                    </DataList> : <EmptyState variant="xs" titleText="No workouts" />}
+                                </FormGroup>
+                                <ActionGroup>
+                                    <ActionList>
                                         <ActionListItem>
-                                            <Alert
-                                                title="Workout Saved"
-                                                variant="success"
-                                                isInline
-                                            // timeout={10000}
-                                            // onTimeout={() => setSaveSuccess(false)}
-                                            />
+                                            <Button
+                                                variant={ButtonVariant.primary}
+                                                onClick={() => openEditForm(true, fields.length)}
+                                            >
+                                                Add Workout
+                                            </Button>
                                         </ActionListItem>
-                                    }
-                                </ActionList>
-                            </ActionGroup>
-                        </Form>) : <EmptyState titleText="Loading" headingLevel="h4" icon={Spinner} />}
-                    </PanelMainBody>
-                </PanelMain>
-            </Panel >
-        </FormProvider >
+                                    </ActionList>
+                                </ActionGroup>
+                            </Form>
+                        ) : <EmptyState titleText="Loading" headingLevel="h4" icon={Spinner} />}
+                    </FormProvider>
+                </PanelMainBody>
+            </PanelMain >
+        </Panel >
     )
 }
