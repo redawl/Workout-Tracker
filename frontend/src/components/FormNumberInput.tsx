@@ -1,7 +1,7 @@
 import { NumberInput } from "@patternfly/react-core";
 import { Controller } from "react-hook-form";
 
-export const FormNumberInput = ({ name, stepSize }: { name: string, stepSize: number }) => {
+export const FormNumberInput = ({ label, name, stepSize }: { label: string, name: string, stepSize: number }) => {
     return (
         <Controller
             name={name}
@@ -9,6 +9,7 @@ export const FormNumberInput = ({ name, stepSize }: { name: string, stepSize: nu
                 <NumberInput
                     inputName={name}
                     {...rest}
+                    inputAriaLabel={label}
                     value={value}
                     onChange={(e) => onChange(+(e.target as HTMLInputElement).value)}
                     onMinus={() => {

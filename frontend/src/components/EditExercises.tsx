@@ -65,13 +65,13 @@ export const EditExercises = ({ index }: { index: number }) => {
                             <SearchAutocomplete exerciseIndex={i} index={index} exercises={getValues("exerciseReferences")} />
                         </Td>
                         <Td>
-                            <FormNumberInput name={`workouts.${index}.exercises.${i}.lbs`} stepSize={WEIGHT_STEP} />
+                            <FormNumberInput label="Lbs" name={`workouts.${index}.exercises.${i}.lbs`} stepSize={WEIGHT_STEP} />
                         </Td>
                         <Td>
-                            <FormNumberInput name={`workouts.${index}.exercises.${i}.reps`} stepSize={REP_STEP} />
+                            <FormNumberInput label="Reps" name={`workouts.${index}.exercises.${i}.reps`} stepSize={REP_STEP} />
                         </Td>
                         <Td>
-                            <FormNumberInput name={`workouts.${index}.exercises.${i}.sets`} stepSize={SET_STEP} />
+                            <FormNumberInput label="Sets" name={`workouts.${index}.exercises.${i}.sets`} stepSize={SET_STEP} />
                         </Td>
                         <Td>
                             <Button variant="danger" onClick={() => remove(i)} >

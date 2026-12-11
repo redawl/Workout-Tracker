@@ -1,21 +1,32 @@
-export const formatDate = (date: Date) => {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+export const formatDate = (date: Temporal.PlainDate | Date) => {
+  if (date instanceof Date) {
+    return date
+      .toTemporalInstant()
+      .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+      .toPlainDate()
+      .toString();
+  }
+  return date.toString();
 };
 
-export const parseDate = (date: string) => {
-  if (!date?.length) {
-    return new Date(date);
-  }
-  const parts = date.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
-  const result = new Date();
-  if (parts?.length !== 4) {
-    return new Date(date);
-  }
-  result.setFullYear(Number(parts[1]));
-  result.setMonth(Number(parts[2]) - 1);
-  result.setDate(Number(parts[3]));
+export const formatDateHumanReadable = (date: string) => {
+  return Temporal.PlainDate.from(date).toLocaleString([], {
+    dateStyle: "long",
+  });
+};
 
-  return result;
+export const parseDate = (date: string): Date => {
+  if (!date) {
+    return new Date();
+  }
+  try {
+    return new Date(
+      Temporal.PlainDate.from(date).toZonedDateTime(Temporal.Now.timeZoneId())
+        .epochMilliseconds,
+    );
+  } catch {
+    return new Date();
+  }
 };
 
 export const pad = (dateComponent: number) => {
