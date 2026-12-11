@@ -26,7 +26,7 @@ jobs:
       - name: Setup node
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           package-manager-cache: false # Disable automatic npm caching if not required
       - name: Install dependencies
         working-directory: ./frontend
